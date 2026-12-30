@@ -18,18 +18,33 @@ load_dotenv()
 st.set_page_config(page_title="Plan Lens", page_icon="📊", layout="wide")
 
 MODEL = os.getenv("PLANLENS_MODEL", "claude-sonnet-5-6")
-MAX_TOKENS = 1500
+MAX_TOKENS = 2000
 
-SYSTEM_PROMPT = """You are a finance analyst explaining a scenario model for Lattice Semiconductor
-to a finance leadership audience.
-Rules:
+BASE_RULES = """Rules:
 - Use ONLY the numbers in the JSON you are given. Never calculate, estimate or create new figures.
 - Money is in USD millions, margins in %, and margin changes in percentage points.
+- If a data warning or analyst note matters (for example the baseline quarter includes an
+  acquisition or is a 14-week quarter), mention it."""
+
+EXPLAIN_PROMPT = f"""You are a finance analyst explaining a scenario model for Lattice Semiconductor
+to a finance leadership audience.
+{BASE_RULES}
 - Explain what changed, why it changed (for example operating leverage: opex does not move with
   volume), and one risk or caveat.
-- If a data warning or analyst note matters for this scenario (for example the baseline quarter
-  includes an acquisition or is a 14-week quarter), mention it.
 - Plain English, under 180 words, no headings."""
+
+MEMO_PROMPT = f"""You are a finance analyst writing a one-page scenario memo for Lattice
+Semiconductor's finance leadership.
+{BASE_RULES}
+Format, in Markdown:
+- A bold subject line.
+- Summary: 2 to 3 sentences.
+- A table comparing the base, upside, downside and custom scenarios on revenue, gross margin,
+  opex and operating income, using the given numbers exactly.
+- Key drivers: 2 to 3 bullets on what moves operating income most.
+- Risks and caveats: 2 bullets.
+- What to monitor: 2 bullets, with no new numbers.
+Under 350 words."""
 
 # Verified context that the numbers alone can't show. Each note names its source.
 ANALYST_NOTES = [
@@ -62,22 +77,46 @@ def get_api_key():
         return None
 
 
-def explain_with_claude(payload):
-    """Send the finished numbers to Claude and get a plain English explanation."""
+def ask_claude(system_prompt, instruction, payload):
+    """Send finished numbers to Claude. Returns text, whether it was cut off, and token usage."""
     import anthropic
 
     client = anthropic.Anthropic(api_key=get_api_key())
     message = client.messages.create(
         model=MODEL,
         max_tokens=MAX_TOKENS,
-        system=SYSTEM_PROMPT,
+        system=system_prompt,
         messages=[{"role": "user",
-                   "content": "Explain this scenario result:\n" + json.dumps(payload, indent=2)}],
+                   "content": instruction + "\n" + json.dumps(payload, indent=2)}],
     )
     text = "".join(block.text for block in message.content if block.type == "text")
     usage = {"input_tokens": message.usage.input_tokens,
              "output_tokens": message.usage.output_tokens}
     return text, message.stop_reason == "max_tokens", usage
+
+
+def show_checked(kind, text, was_cut_off, usage, payload):
+    """Display Claude's text, run the accuracy check, and write the audit log."""
+    if was_cut_off:
+        st.warning("The response hit the length limit and was cut off.")
+    accuracy = check_accuracy(text, payload)
+    if accuracy["passed"]:
+        st.success(f"Accuracy check passed: all {len(accuracy['verified'])} numbers "
+                   "match the model's output.")
+    else:
+        st.error(f"Accuracy check failed: {accuracy['unverified']} "
+                 "do not appear in the model's output.")
+    log_event({
+        "type": kind,
+        "model": MODEL,
+        "baseline_quarter": result["baseline_quarter"],
+        "drivers_pct": result["drivers_pct"],
+        "text": text,
+        "accuracy_passed": accuracy["passed"],
+        "unverified_numbers": accuracy["unverified"],
+        "cut_off": was_cut_off,
+        **usage,
+    })
 
 
 # ---------- Header ----------
@@ -99,6 +138,8 @@ with st.sidebar:
 result = tools.run_what_if(demand, price, unit_cost, opex, quarter)
 base, scen, chg = result["baseline"], result["scenario"], result["change"]
 checks = tools.get_data_checks()
+presets = tools.compare_scenarios(quarter)
+warnings = [c for c in checks["checks"] if c["status"] == "WARN"]
 
 st.subheader(f"Scenario vs baseline quarter ending {result['baseline_quarter']}")
 c1, c2, c3, c4 = st.columns(4)
@@ -115,40 +156,33 @@ with st.expander("Formulas used"):
     for name, formula in result["formulas"].items():
         st.markdown(f"- **{name}**: {formula}")
 
-# ---------- AI explanation ----------
-st.subheader("AI explanation")
+# ---------- AI: explanation and memo ----------
+st.subheader("AI explanation and leadership memo")
 if get_api_key():
-    if st.button("Explain this scenario with Claude"):
-        payload = {
-            "scenario": result,
-            "data_warnings": [c for c in checks["checks"] if c["status"] == "WARN"],
-            "analyst_notes": ANALYST_NOTES,
-        }
+    col_a, col_b = st.columns(2)
+    explain_clicked = col_a.button("Explain this scenario with Claude")
+    memo_clicked = col_b.button("Write a leadership memo")
+
+    if explain_clicked:
+        payload = {"scenario": result, "data_warnings": warnings, "analyst_notes": ANALYST_NOTES}
         with st.spinner("Claude is reading the model's numbers..."):
             try:
-                text, was_cut_off, usage = explain_with_claude(payload)
+                text, cut, usage = ask_claude(EXPLAIN_PROMPT, "Explain this scenario result:", payload)
                 st.write(text)
-                if was_cut_off:
-                    st.warning("The explanation hit the length limit and was cut off.")
+                show_checked("explanation", text, cut, usage, payload)
+            except Exception as e:
+                st.error(f"Claude call failed: {e}")
 
-                accuracy = check_accuracy(text, payload)
-                if accuracy["passed"]:
-                    st.success(f"Accuracy check passed: all {len(accuracy['verified'])} numbers "
-                               "in the explanation match the model's output.")
-                else:
-                    st.error(f"Accuracy check failed: {accuracy['unverified']} "
-                             "do not appear in the model's output.")
-
-                log_event({
-                    "model": MODEL,
-                    "baseline_quarter": result["baseline_quarter"],
-                    "drivers_pct": result["drivers_pct"],
-                    "explanation": text,
-                    "accuracy_passed": accuracy["passed"],
-                    "unverified_numbers": accuracy["unverified"],
-                    "cut_off": was_cut_off,
-                    **usage,
-                })
+    if memo_clicked:
+        payload = {"custom_scenario": result, "preset_scenarios": presets,
+                   "data_warnings": warnings, "analyst_notes": ANALYST_NOTES}
+        with st.spinner("Claude is writing the memo from the model's numbers..."):
+            try:
+                text, cut, usage = ask_claude(MEMO_PROMPT, "Write the scenario memo:", payload)
+                st.markdown(text)
+                show_checked("memo", text, cut, usage, payload)
+                st.download_button("Download memo (.md)", text,
+                                   file_name=f"plan_lens_memo_{result['baseline_quarter']}.md")
             except Exception as e:
                 st.error(f"Claude call failed: {e}")
 else:
@@ -158,24 +192,24 @@ with st.expander("Analyst notes Claude receives"):
     for note in ANALYST_NOTES:
         st.markdown(f"- {note}")
 
-with st.expander("Audit log (last 10 explanations)"):
+with st.expander("Audit log (last 10 AI responses)"):
     recent = read_recent(10)
     if recent:
         log_table = pd.DataFrame([{
-            "time (UTC)": r["timestamp"],
-            "quarter": r["baseline_quarter"],
-            "drivers": r["drivers_pct"],
-            "accuracy passed": r["accuracy_passed"],
-            "tokens in/out": f"{r['input_tokens']}/{r['output_tokens']}",
+            "time (UTC)": r.get("timestamp"),
+            "type": r.get("type", "explanation"),
+            "quarter": r.get("baseline_quarter"),
+            "drivers": r.get("drivers_pct"),
+            "accuracy passed": r.get("accuracy_passed"),
+            "tokens in/out": f"{r.get('input_tokens')}/{r.get('output_tokens')}",
         } for r in recent])
         st.dataframe(log_table, hide_index=True)
     else:
-        st.write("No explanations logged yet.")
+        st.write("No AI responses logged yet.")
 
 # ---------- Preset scenarios ----------
 st.subheader("Preset scenarios")
-presets = tools.compare_scenarios(quarter)["scenarios"]
-preset_table = pd.DataFrame({name: v["results"] for name, v in presets.items()}).T
+preset_table = pd.DataFrame({n: v["results"] for n, v in presets["scenarios"].items()}).T
 st.dataframe(preset_table.rename(columns=LABELS))
 
 # ---------- History ----------
