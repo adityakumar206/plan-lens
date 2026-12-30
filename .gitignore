@@ -3,4 +3,5 @@ venv/
 .streamlit/secrets.toml
 __pycache__/
 data/*.csv
+data/*.jsonl
 .vscode/

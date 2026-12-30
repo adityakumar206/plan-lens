@@ -1,6 +1,7 @@
 """Plan Lens: AI scenario simulator for semiconductor finance.
 
-The model calculates every number. Claude only explains the finished results.
+The model calculates every number. Claude only explains the finished results,
+and an accuracy check verifies every number Claude writes.
 """
 import json
 import os
@@ -10,11 +11,14 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from planlens import tools
+from planlens.accuracy import check_accuracy
+from planlens.audit import log_event, read_recent
 
 load_dotenv()
 st.set_page_config(page_title="Plan Lens", page_icon="📊", layout="wide")
 
 MODEL = os.getenv("PLANLENS_MODEL", "claude-sonnet-5-6")
+MAX_TOKENS = 1500
 
 SYSTEM_PROMPT = """You are a finance analyst explaining a scenario model for Lattice Semiconductor
 to a finance leadership audience.
@@ -23,9 +27,18 @@ Rules:
 - Money is in USD millions, margins in %, and margin changes in percentage points.
 - Explain what changed, why it changed (for example operating leverage: opex does not move with
   volume), and one risk or caveat.
-- If a data warning matters for this scenario (for example the baseline quarter includes an
-  acquisition or is a 14-week quarter), mention it.
+- If a data warning or analyst note matters for this scenario (for example the baseline quarter
+  includes an acquisition or is a 14-week quarter), mention it.
 - Plain English, under 180 words, no headings."""
+
+# Verified context that the numbers alone can't show. Each note names its source.
+ANALYST_NOTES = [
+    "Lattice completed its acquisition of AMI on July 27, 2026. The quarter ending 2026-10-03 "
+    "includes AMI from that date; earlier quarters do not. AMI contributed about $39.1 million "
+    "of revenue in that partial quarter. (Source: Lattice Q3 2026 earnings release and 8-K.)",
+    "The quarter ending 2026-01-03 has 14 weeks instead of 13, because fiscal 2025 was a "
+    "53-week year. (Source: Lattice fiscal calendar in SEC filings.)",
+]
 
 LABELS = {
     "revenue_m": "Revenue ($M)",
@@ -49,23 +62,22 @@ def get_api_key():
         return None
 
 
-def explain_with_claude(result, checks):
+def explain_with_claude(payload):
     """Send the finished numbers to Claude and get a plain English explanation."""
     import anthropic
 
     client = anthropic.Anthropic(api_key=get_api_key())
-    payload = {
-        "scenario": result,
-        "data_warnings": [c for c in checks["checks"] if c["status"] == "WARN"],
-    }
     message = client.messages.create(
         model=MODEL,
-        max_tokens=600,
+        max_tokens=MAX_TOKENS,
         system=SYSTEM_PROMPT,
         messages=[{"role": "user",
                    "content": "Explain this scenario result:\n" + json.dumps(payload, indent=2)}],
     )
-    return "".join(block.text for block in message.content if block.type == "text")
+    text = "".join(block.text for block in message.content if block.type == "text")
+    usage = {"input_tokens": message.usage.input_tokens,
+             "output_tokens": message.usage.output_tokens}
+    return text, message.stop_reason == "max_tokens", usage
 
 
 # ---------- Header ----------
@@ -107,13 +119,58 @@ with st.expander("Formulas used"):
 st.subheader("AI explanation")
 if get_api_key():
     if st.button("Explain this scenario with Claude"):
+        payload = {
+            "scenario": result,
+            "data_warnings": [c for c in checks["checks"] if c["status"] == "WARN"],
+            "analyst_notes": ANALYST_NOTES,
+        }
         with st.spinner("Claude is reading the model's numbers..."):
             try:
-                st.write(explain_with_claude(result, checks))
+                text, was_cut_off, usage = explain_with_claude(payload)
+                st.write(text)
+                if was_cut_off:
+                    st.warning("The explanation hit the length limit and was cut off.")
+
+                accuracy = check_accuracy(text, payload)
+                if accuracy["passed"]:
+                    st.success(f"Accuracy check passed: all {len(accuracy['verified'])} numbers "
+                               "in the explanation match the model's output.")
+                else:
+                    st.error(f"Accuracy check failed: {accuracy['unverified']} "
+                             "do not appear in the model's output.")
+
+                log_event({
+                    "model": MODEL,
+                    "baseline_quarter": result["baseline_quarter"],
+                    "drivers_pct": result["drivers_pct"],
+                    "explanation": text,
+                    "accuracy_passed": accuracy["passed"],
+                    "unverified_numbers": accuracy["unverified"],
+                    "cut_off": was_cut_off,
+                    **usage,
+                })
             except Exception as e:
                 st.error(f"Claude call failed: {e}")
 else:
     st.info("Add ANTHROPIC_API_KEY to your .env file to turn on AI explanations.")
+
+with st.expander("Analyst notes Claude receives"):
+    for note in ANALYST_NOTES:
+        st.markdown(f"- {note}")
+
+with st.expander("Audit log (last 10 explanations)"):
+    recent = read_recent(10)
+    if recent:
+        log_table = pd.DataFrame([{
+            "time (UTC)": r["timestamp"],
+            "quarter": r["baseline_quarter"],
+            "drivers": r["drivers_pct"],
+            "accuracy passed": r["accuracy_passed"],
+            "tokens in/out": f"{r['input_tokens']}/{r['output_tokens']}",
+        } for r in recent])
+        st.dataframe(log_table, hide_index=True)
+    else:
+        st.write("No explanations logged yet.")
 
 # ---------- Preset scenarios ----------
 st.subheader("Preset scenarios")
@@ -124,7 +181,7 @@ st.dataframe(preset_table.rename(columns=LABELS))
 # ---------- History ----------
 st.subheader("History from SEC filings")
 history = pd.DataFrame(tools.get_history()["quarters"]).set_index("quarter")
-st.bar_chart(history[["revenue_m", "operating_income_m"]].rename(columns=LABELS))
+st.bar_chart(history[["revenue_m", "operating_income_m"]].rename(columns=LABELS), stack=False)
 st.line_chart(history[["gross_margin_pct"]].rename(columns=LABELS))
 
 # ---------- Data checks ----------
