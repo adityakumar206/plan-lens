@@ -6,14 +6,14 @@ rounded to one decimal, so Claude and the app always show the same numbers.
 import json
 from dataclasses import asdict
 
-import pandas as pd
-
 try:  # works when imported from the project folder (app, MCP server)
-    from planlens.model import Drivers, SCENARIOS, FORMULAS, DATA, load_baseline, run_scenario
+    from planlens.model import Drivers, SCENARIOS, FORMULAS, load_baseline, run_scenario
     from planlens.checks import run_checks
+    from planlens.data_source import load_quarterly, current_source
 except ImportError:  # works when this file is run directly with the play button
-    from model import Drivers, SCENARIOS, FORMULAS, DATA, load_baseline, run_scenario
+    from model import Drivers, SCENARIOS, FORMULAS, load_baseline, run_scenario
     from checks import run_checks
+    from data_source import load_quarterly, current_source
 
 LIMIT = 50  # drivers must stay between -50% and +50%
 
@@ -36,19 +36,15 @@ def _results_m(r):
     }
 
 
-def _load_data():
-    return pd.read_csv(DATA, index_col="end", parse_dates=True)
-
-
 def list_quarters():
     """Which quarters can be used as a baseline."""
-    df = _load_data()
-    return {"quarters": [str(d.date()) for d in df.index]}
+    df = load_quarterly()
+    return {"quarters": [str(d.date()) for d in df.index], "data_source": current_source()}
 
 
 def get_history():
     """The quarterly history, in $ millions."""
-    df = _load_data()
+    df = load_quarterly()
     rows = []
     for d, row in df.iterrows():
         rows.append({
@@ -59,7 +55,8 @@ def get_history():
             "operating_income_m": _m(row["operating_income"]),
             "gross_margin_pct": round(float(row["gross_margin_pct"]), 1),
         })
-    return {"unit": "USD millions; margins in %", "quarters": rows}
+    return {"unit": "USD millions; margins in %", "data_source": current_source(),
+            "quarters": rows}
 
 
 def get_baseline(quarter=None):
@@ -67,7 +64,7 @@ def get_baseline(quarter=None):
     base = load_baseline(quarter)
     result = run_scenario(base, Drivers())
     return {"quarter": base["quarter"], "unit": "USD millions; margins in %",
-            **_results_m(result)}
+            "data_source": current_source(), **_results_m(result)}
 
 
 def run_what_if(demand_change_pct=0.0, price_change_pct=0.0,
@@ -90,6 +87,7 @@ def run_what_if(demand_change_pct=0.0, price_change_pct=0.0,
 
     return {
         "baseline_quarter": base["quarter"],
+        "data_source": current_source(),
         "unit": "USD millions; margins in %; margin changes in percentage points",
         "drivers_pct": asdict(drivers),
         "baseline": before,
@@ -106,21 +104,20 @@ def compare_scenarios(quarter=None):
     for name, d in SCENARIOS.items():
         out[name] = {"drivers_pct": asdict(d),
                      "results": _results_m(run_scenario(base, d))}
-    return {"baseline_quarter": base["quarter"],
+    return {"baseline_quarter": base["quarter"], "data_source": current_source(),
             "unit": "USD millions; margins in %", "scenarios": out}
 
 
 def get_data_checks():
     """The data quality report: passes, failures and warnings."""
-    report = run_checks(_load_data())
+    report = run_checks(load_quarterly())
     return {
         "all_passed": bool(not (report["status"] == "FAIL").any()),
+        "data_source": current_source(),
         "checks": report.to_dict(orient="records"),
     }
 
 
 if __name__ == "__main__":
-    print("run_what_if(demand_change_pct=-15):")
+    print("Data source:", current_source())
     print(json.dumps(run_what_if(demand_change_pct=-15), indent=2))
-    print("\nget_data_checks():")
-    print(json.dumps(get_data_checks(), indent=2))

@@ -1,7 +1,10 @@
 import pandas as pd
 from dataclasses import dataclass, asdict
 
-DATA = "data/lattice_quarterly.csv"
+try:
+    from planlens.data_source import load_quarterly
+except ImportError:
+    from data_source import load_quarterly
 
 # Show every column in the terminal instead of hiding some with "..."
 pd.set_option("display.max_columns", None)
@@ -35,7 +38,7 @@ FORMULAS = {
 
 def load_baseline(quarter=None):
     """Return the starting numbers. Defaults to the latest quarter."""
-    df = pd.read_csv(DATA, index_col="end", parse_dates=True)
+    df = load_quarterly()
     row = df.iloc[-1] if quarter is None else df.loc[pd.Timestamp(quarter)]
     return {
         "quarter": str(row.name.date()),
