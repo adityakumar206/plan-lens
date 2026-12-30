@@ -1,0 +1,50 @@
+[0m14:54:08.202590 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'start', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002189855F0E0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002189855F110>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002189855F140>]}
+
+
+============================== 14:54:08.239642 | 5344e410-e79b-4312-a64a-968f8ffd37c3 ==============================
+[0m14:54:08.239642 [info ] [MainThread]: Running with dbt=1.12.8
+[0m14:54:08.239642 [debug] [MainThread]: running dbt with arguments {'static_parser': 'True', 'no_print': 'None', 'version_check': 'True', 'target_path': 'None', 'warn_error_options': 'WarnErrorOptionsV2(error=[], warn=[], silence=[])', 'maximum_seed_size_mib': '1', 'printer_width': '80', 'write_json': 'True', 'introspect': 'True', 'log_cache_events': 'False', 'empty': 'None', 'cache_selected_only': 'False', 'log_format': 'default', 'debug': 'False', 'fail_fast': 'False', 'profiles_dir': 'D:\\plan lens\\transform', 'send_anonymous_usage_stats': 'True', 'quiet': 'False', 'warn_error': 'None', 'partial_parse': 'True', 'invocation_command': 'dbt debug', 'hints_enabled': 'True', 'indirect_selection': 'eager', 'use_experimental_parser': 'False', 'use_colors': 'True', 'log_path': 'logs'}
+[0m14:54:08.355092 [info ] [MainThread]: dbt version: 1.12.8
+[0m14:54:08.355693 [info ] [MainThread]: python version: 3.12.5
+[0m14:54:08.355693 [info ] [MainThread]: python path: D:\plan lens\venv\Scripts\python.exe
+[0m14:54:08.357699 [info ] [MainThread]: os info: Windows-11-10.0.26300-SP0
+[0m14:54:08.357699 [error] [MainThread]: [[31mERROR[0m]: Encountered an error:
+cannot access local variable 'summary_message' where it is not associated with a value
+[0m14:54:08.374311 [error] [MainThread]: Traceback (most recent call last):
+  File "D:\plan lens\venv\Lib\site-packages\dbt\cli\requires.py", line 198, in wrapper
+    result, success = func(*args, **kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\plan lens\venv\Lib\site-packages\dbt\cli\requires.py", line 144, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "D:\plan lens\venv\Lib\site-packages\dbt\cli\main.py", line 440, in debug
+    results = task.run()
+              ^^^^^^^^^^
+  File "D:\plan lens\venv\Lib\site-packages\dbt\task\debug.py", line 114, in run
+    load_profile_status: SubtaskStatus = self._load_profile()
+                                         ^^^^^^^^^^^^^^^^^^^^
+  File "D:\plan lens\venv\Lib\site-packages\dbt\task\debug.py", line 201, in _load_profile
+    profile_names, summary_message = self._choose_profile_names()
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\plan lens\venv\Lib\site-packages\dbt\task\debug.py", line 276, in _choose_profile_names
+    return profiles, summary_message
+                     ^^^^^^^^^^^^^^^
+UnboundLocalError: cannot access local variable 'summary_message' where it is not associated with a value
+
+[0m14:54:08.379418 [debug] [MainThread]: Command `cli debug` failed at 14:54:08.379418 after 0.42 seconds
+[0m14:54:08.379418 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'end', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000218985E4D40>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000218985B48F0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x00000218985B47A0>]}
+[0m14:54:08.379418 [debug] [MainThread]: Flushing usage events
+[0m14:54:08.939405 [debug] [MainThread]: An error was encountered while trying to flush usage events
+[0m15:01:30.369521 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'start', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002FF7D28F3B0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002FF7D28EE70>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002FF7D28EDB0>]}
+
+
+============================== 15:01:30.385080 | e1832176-6b33-451f-9356-80405e60c272 ==============================
+[0m15:01:30.385080 [info ] [MainThread]: Running with dbt=1.12.8
+[0m15:01:30.385947 [debug] [MainThread]: running dbt with arguments {'maximum_seed_size_mib': '1', 'no_print': 'None', 'static_parser': 'True', 'warn_error_options': 'WarnErrorOptionsV2(error=[], warn=[], silence=[])', 'version_check': 'True', 'target_path': 'None', 'printer_width': '80', 'write_json': 'True', 'empty': 'False', 'log_cache_events': 'False', 'introspect': 'True', 'cache_selected_only': 'False', 'fail_fast': 'False', 'debug': 'False', 'log_format': 'default', 'partial_parse': 'True', 'send_anonymous_usage_stats': 'True', 'quiet': 'False', 'warn_error': 'None', 'profiles_dir': 'D:\\plan lens\\transform', 'invocation_command': 'dbt build', 'hints_enabled': 'True', 'indirect_selection': 'eager', 'use_experimental_parser': 'False', 'use_colors': 'True', 'log_path': 'logs'}
+[0m15:01:30.386980 [error] [MainThread]: [[31mERROR[0m]: Encountered an error:
+Runtime Error
+  dbt_project.yml does not parse to a dictionary
+[0m15:01:30.387981 [debug] [MainThread]: Command `cli build` failed at 15:01:30.386980 after 0.20 seconds
+[0m15:01:30.387981 [debug] [MainThread]: Sending event: {'category': 'dbt', 'action': 'invocation', 'label': 'end', 'context': [<snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002FF7D12E150>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002FF7D1C54F0>, <snowplow_tracker.self_describing_json.SelfDescribingJson object at 0x000002FF7D2B0050>]}
+[0m15:01:30.388948 [debug] [MainThread]: Flushing usage events
+[0m15:01:30.845574 [debug] [MainThread]: An error was encountered while trying to flush usage events

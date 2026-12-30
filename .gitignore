@@ -2,8 +2,13 @@ venv/
 .env
 .streamlit/secrets.toml
 __pycache__/
-data/*.csv
-data/*.jsonl
 .vscode/
+data/*.csv
+!data/lattice_quarterly.csv
+data/*.jsonl
 keys/
 *.p8
+transform/target/
+transform/logs/
+transform/dbt_packages/
+*.whl

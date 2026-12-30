@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: fct_quarterly_financials
+    description: "Lattice quarterly financials, last 12 quarters, from SEC filings."
+    columns:
+      - name: quarter_end
+        description: "Quarter end date."
+        tests: [unique, not_null]
+      - name: revenue
+        tests: [not_null]
+      - name: gross_profit
+        tests: [not_null]
+      - name: opex
+        tests: [not_null]
+      - name: operating_income
+        tests: [not_null]

@@ -1,0 +1,13 @@
+name: planlens
+version: "1.0.0"
+profile: planlens
+
+model-paths: ["models"]
+test-paths: ["tests"]
+
+models:
+  planlens:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

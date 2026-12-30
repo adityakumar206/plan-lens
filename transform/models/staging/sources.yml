@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: raw
+    database: PLANLENS
+    schema: RAW
+    tables:
+      - name: sec_facts
+        identifier: SEC_FACTS
+        description: "Lattice SEC company facts, exactly as received from the SEC API."
